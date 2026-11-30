@@ -143,6 +143,21 @@ test('normal ordering is read without restacking and outstanding observations st
   h.quit()
 })
 
+test('continuous coverage raises the pair once and a new occlusion after clearing can recover', () => {
+  const h = setup()
+  const observe = (covered) => {
+    h.tick()
+    h.children[0].reply({ ok: true, covered })
+    h.advance(700)
+  }
+  for (let i = 0; i < 20; i++) observe(true)
+  assert.equal(h.repairs(), 1)
+  observe(false)
+  observe(true)
+  assert.equal(h.repairs(), 2)
+  h.quit()
+})
+
 test('late observations cannot reveal hidden windows or repair replaced window handles', () => {
   for (const change of ['show', 'replaceWindow', 'hideToolbar']) {
     const h = setup()

@@ -14,6 +14,7 @@ export function initWindowOrderGuard(
   let pending: ReturnType<typeof setTimeout> | null = null
   let input = ''
   let request = ''
+  let repairedCoverage = ''
   let retryAfter = 0
   const stop = () => {
     const current = child
@@ -32,7 +33,10 @@ export function initWindowOrderGuard(
   }
   const poll = () => {
     const next = targetRequest()
-    if (!next) return stop()
+    if (!next) {
+      repairedCoverage = ''
+      return stop()
+    }
     if (pending || Date.now() < retryAfter) return
     const executable = nativeExecutable('capture-helper')
     if (!existsSync(executable)) return
@@ -70,10 +74,16 @@ export function initWindowOrderGuard(
             const result = JSON.parse(line)
             if (result.ok !== true || typeof result.covered !== 'boolean') return failed()
             // Visibility or window replacement invalidates a late observation.
-            if (result.covered && observed && observed === targetRequest()) {
-              repair()
-              console.info('Window order recovered without activating the assistant')
+            if (!observed || observed !== targetRequest()) return
+            if (!result.covered) {
+              repairedCoverage = ''
+              return
             }
+            // A persistent competing window should not cause an endless raise loop.
+            if (repairedCoverage === observed) return
+            repairedCoverage = observed
+            repair()
+            console.info('Requested window order recovery without activating the assistant')
           } catch {
             failed()
           }

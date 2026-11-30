@@ -376,3 +376,35 @@ test('confirmed ordering loss repairs both still-topmost windows but never revea
   assert.equal(h.mainWindow.opacity, 0)
   assert.equal(h.bar.visible, false)
 })
+
+test('upgrading the shortcut-only build removes its restore hotkey and preserves custom bindings', () => {
+  let persistOptions
+  const dependencies = {
+    zustand: { create: () => noop },
+    'zustand/middleware': {
+      persist: (_initializer, options) => {
+        persistOptions = options
+      }
+    },
+    '../utils/env': { isMac: false, platformAlt: 'Alt' }
+  }
+  runInNewContext(compile('src/renderer/src/lib/store/shortcuts.ts'), {
+    exports: {},
+    require: (name) => {
+      assert.ok(name in dependencies, name)
+      return dependencies[name]
+    }
+  })
+  assert.ok(persistOptions.version > 6)
+  const migrated = persistOptions.migrate(
+    {
+      shortcuts: {
+        hideOrShowMainWindow: { key: 'Control+F9' },
+        revealMainWindow: { key: 'Alt+Shift+H' }
+      }
+    },
+    6
+  )
+  assert.equal(migrated.shortcuts.hideOrShowMainWindow.key, 'Control+F9')
+  assert.equal(migrated.shortcuts.revealMainWindow, undefined)
+})

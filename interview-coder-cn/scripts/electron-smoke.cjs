@@ -319,18 +319,26 @@ app.whenReady().then(async () => {
           width: bounds.width + 20,
           height: bounds.height + 100
         })
-        competitor.show()
-        competitor.focus()
+        competitor.showInactive()
         competitor.setAlwaysOnTop(true, 'screen-saver', 100)
         competitor.moveTop()
         await pause(1000)
         const unrelated = inspect({ main, toolbar, competitor })
+        assert.equal(unrelated.competitor.foreground, false)
         assert.ok(
           unrelated.competitor.z < unrelated.main.z,
-          'unrelated windows must not trigger recovery'
+          'an unfamiliar background window must not trigger recovery'
         )
         competitor.setTitle('国考云 · 登录窗口模拟')
         competitor.setPosition(bounds.x - 8, bounds.y - 58)
+        await pause(2100)
+        const recognized = inspect({ main, toolbar, competitor })
+        assert.ok(recognized.main.z < recognized.competitor.z)
+        assert.ok(recognized.toolbar.z < recognized.main.z)
+
+        competitor.setTitle('普通窗口 · 层级检查')
+        competitor.focus()
+        competitor.moveTop()
         // A drag can reorder two topmost windows without clearing either flag.
         const covered = inspect({ main, toolbar, competitor })
         assert.equal(covered.main.topmost, true)
@@ -342,7 +350,7 @@ app.whenReady().then(async () => {
         console.log(JSON.stringify({ movedWindowObservation: true, covered, recovered }))
         assert.ok(
           recovered.main.z < recovered.competitor.z,
-          'covered main must recover automatically'
+          'the covered main must recover automatically with a normal foreground window'
         )
         assert.ok(recovered.toolbar.z < recovered.main.z, 'toolbar must recover with its owner')
         assert.equal(recovered.competitor.foreground, true, 'recovery must not steal typing focus')

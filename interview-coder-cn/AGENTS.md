@@ -303,7 +303,7 @@ The app is designed to be invisible to screen-sharing software:
 
 ### Native Window Order Guard
 
-`window-order-guard.ts` asks the native helper for actual z-order and rectangle overlap every 700 ms while the main window is visible. Another topmost window can move above the assistant without clearing `isAlwaysOnTop()`. Only a recognized, visible, overlapping exam window above the assistant triggers `repairWindowOrder()`, which raises main and toolbar together without activating either. Normal ordering never triggers periodic restacking. Stop on hidden/soft-hidden windows, ignore stale observations, bound outstanding requests, and back off after helper failure. This is independent of capture-platform settings and text-only appearance. Windows smoke tests simulate login-window movement and assert the typing focus stays in the simulated client. Real Iguokao is not tested.
+`window-order-guard.ts` asks the native helper for z-order and rectangle overlap every 700 ms while the workspace is visible. The observer stays on its original desktop and requires it to be the active input desktop. A recognized window or an ordinary foreground topmost window can trigger recovery when it overlaps and precedes the assistant in the observed order. The observer ignores display-affinity-protected windows. Recovery raises the workspace and enabled toolbar together without taking focus. Attempt it once per uninterrupted occlusion, skip hidden windows, discard stale responses, and back off after helper failure. Windows smoke tests use synthetic windows to check the effect on ordering and focus.
 
 ### Overlay Toolbar
 

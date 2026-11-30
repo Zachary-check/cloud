@@ -292,7 +292,6 @@ int run(const Options& options) {
   using DpiAwarenessFunction=BOOL(WINAPI*)(HANDLE);
   auto awareness=reinterpret_cast<DpiAwarenessFunction>(GetProcAddress(GetModuleHandleW(L"user32.dll"),"SetProcessDpiAwarenessContext"));
   if(!awareness||!awareness(reinterpret_cast<HANDLE>(-4))) SetProcessDPIAware();
-  InputDesktop desktop;
   if(options.command==L"window-order") {
     std::string line;
     while(std::getline(std::cin,line)) {
@@ -302,12 +301,12 @@ int run(const Options& options) {
       if(!(input>>main>>toolbar>>selected)||(input>>extra)) return 1;
       if(selected!="auto"&&selected!="general"&&selected!="iguokao"&&selected!="shixizhi"&&selected!="eztest") return 1;
       const std::wstring platform(selected.begin(),selected.end());
-      InputDesktop current;
-      const bool covered=platformCoversOverlay(reinterpret_cast<HWND>(main),reinterpret_cast<HWND>(toolbar),platform);
+      const bool covered=windowCoversOverlay(reinterpret_cast<HWND>(main),reinterpret_cast<HWND>(toolbar),platform);
       std::cout << "{\"ok\":true,\"covered\":" << (covered?"true":"false") << "}\n" << std::flush;
     }
     return 0;
   }
+  InputDesktop desktop;
   if(options.command==L"background") {
     std::string line; bool light=true;
     while(std::getline(std::cin,line)) {
