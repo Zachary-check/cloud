@@ -138,7 +138,7 @@ export const useShortcutsStore = create<ShortcutsStore>()(
     }),
     {
       name: 'interview-coder-shortcuts',
-      version: 5,
+      version: 7,
       migrate: (state: unknown, version: number) => {
         if (!isPersistedShortcutsState(state) || !state.shortcuts) return state as ShortcutsStore
         // Merge in any new default shortcuts that are missing
@@ -148,11 +148,13 @@ export const useShortcutsStore = create<ShortcutsStore>()(
             { ...shortcut, defaultKey: shortcut.key }
           ])
         )
+        const savedShortcuts = { ...state.shortcuts }
+        delete savedShortcuts.revealMainWindow
         const merged = {
           ...state,
           shortcuts: {
             ...defaults,
-            ...state.shortcuts
+            ...savedShortcuts
           }
         } as ShortcutsStore
 
