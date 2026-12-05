@@ -1,6 +1,6 @@
 {
-  "version": "2.2.9",
-  "base_commit": "2ac393efe0762b7afdec9d4f124fb2b4127b9b14",
+  "version": "2.2.10",
+  "base_commit": "ffd3f8a9b4461e52e237431a91b032a4204b755b",
   "electron_version": "37.3.1",
   "native_compiler": "Zig 0.13.0, x86_64-windows-gnu, C++17",
   "automated_tests": 185,
@@ -22,7 +22,8 @@
     "compatibility_persistence": true,
     "toolbar_opacity_sync": true,
     "toolbar_hide_duration_persists": true,
-    "temporary_window_hide_and_restore": true
+    "temporary_window_hide_and_restore": true,
+    "windows_taskbar_skip_on_show": true
   },
   "windows_validation": "Windows x64 cross-build and simulated Win32 window-order checks. ATS full-screen has not been tested on Windows.",
   "native_components": {

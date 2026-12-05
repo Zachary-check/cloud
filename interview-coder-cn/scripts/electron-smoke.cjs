@@ -15,6 +15,18 @@ const assert = require('node:assert/strict')
 const { Worker } = require('node:worker_threads')
 const toolbarWrites = []
 const toolbarVisibility = []
+const taskbarSkipCalls = new Map()
+if (process.platform === 'win32') {
+  app.on('browser-window-created', (_event, window) => {
+    const setSkipTaskbar = window.setSkipTaskbar.bind(window)
+    window.setSkipTaskbar = (skip) => {
+      setSkipTaskbar(skip)
+      if (skip && window.isVisible()) {
+        taskbarSkipCalls.set(window.id, (taskbarSkipCalls.get(window.id) ?? 0) + 1)
+      }
+    }
+  })
+}
 const registerHandler = ipcMain.handle.bind(ipcMain)
 ipcMain.handle = (channel, handler) =>
   registerHandler(channel, (event, ...args) => {
@@ -76,6 +88,12 @@ app.whenReady().then(async () => {
     }
     assert.ok(main)
     await pause(1000)
+    if (process.platform === 'win32') {
+      assert.ok(
+        taskbarSkipCalls.get(main.id) > 0,
+        'Apply taskbar skip after the startup window shows'
+      )
+    }
     await main.webContents.executeJavaScript("window.location.hash='/settings'")
     await pause(500)
     const initial = await main.webContents.executeJavaScript(`({
@@ -284,6 +302,7 @@ app.whenReady().then(async () => {
     await pause(200)
     assert.notEqual((await toolbarStyle()).background, 'rgba(0, 0, 0, 0)')
     await assertToolbarOpacity(0.8)
+    const taskbarCallsBeforeHide = taskbarSkipCalls.get(main.id)
     await main.webContents.executeJavaScript(
       'window.api.updateAppSettings({toolbarHideSeconds: 1})'
     )
@@ -298,6 +317,12 @@ app.whenReady().then(async () => {
     assert.equal(toolbar.isVisible(), false)
     for (let i = 0; i < 80 && !(main.isVisible() && toolbar.isVisible()); i++) await pause(50)
     assert.ok(main.isVisible() && toolbar.isVisible(), 'Both windows must recover after the timer')
+    if (process.platform === 'win32') {
+      assert.ok(
+        taskbarSkipCalls.get(main.id) > taskbarCallsBeforeHide,
+        'Reapply taskbar skip after restore'
+      )
+    }
 
     if (process.platform === 'win32') {
       const inspect = require('./windows-window-state.cjs')
@@ -459,6 +484,7 @@ app.whenReady().then(async () => {
         toolbarReadOnly: true,
         toolbarIconsAfterIdle: true,
         temporaryWindowHide: true,
+        windowsTaskbarSkipOnShow: process.platform === 'win32',
         windowsDisplayCompatibility: process.platform === 'win32',
         movedWindowRecovery: process.platform === 'win32',
         rendererCrashes: errors.length

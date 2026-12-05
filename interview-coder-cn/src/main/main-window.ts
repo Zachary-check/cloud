@@ -136,6 +136,8 @@ export function createWindow(): void {
   })
 
   mainWindow.on('show', () => {
+    // Electron applies the constructor's skipTaskbar before this window is shown.
+    if (process.platform === 'win32') mainWindow.setSkipTaskbar(true)
     applyContentProtection(mainWindow)
   })
 
