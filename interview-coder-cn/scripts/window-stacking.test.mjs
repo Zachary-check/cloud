@@ -22,9 +22,11 @@ function setup() {
   const windows = []
   const handles = new Map()
   const hotkeys = new Map()
+  const nativeOverlayHidden = []
   let cursor = { x: 1900, y: 1100 }
   let workArea = { x: 0, y: 0, width: 2000, height: 1200 }
   class FakeWindow extends EventEmitter {
+    destroyed = false
     visible = false
     topmost = true
     bounds = { x: 200, y: 200, width: 900, height: 670 }
@@ -43,7 +45,7 @@ function setup() {
       windows.push(this)
     }
     isDestroyed() {
-      return false
+      return this.destroyed
     }
     isVisible() {
       return this.visible
@@ -97,6 +99,11 @@ function setup() {
     hide() {
       this.visible = false
       this.emit('hide')
+    }
+    close() {
+      this.visible = false
+      this.destroyed = true
+      this.emit('closed')
     }
   }
   class ClockDate extends Date {
@@ -170,7 +177,10 @@ function setup() {
     '../shared/interview-turn': {},
     './interview-record': {},
     './state': { state: appState },
-    './native-overlay': { nativeAnswerEvent: () => {} },
+    './native-overlay': {
+      nativeAnswerEvent: noop,
+      setNativeOverlayTemporarilyHidden: (hidden) => nativeOverlayHidden.push(hidden)
+    },
     './settings': { settings: { toolbarHideSeconds: 3 } },
     './transcription': { setInterviewTriggerHandler: noop }
   })
@@ -194,6 +204,7 @@ function setup() {
     reveal: () => requests.revealMainWindow(),
     repairOrder: () => requests.repairWindowOrder(),
     appState,
+    nativeOverlayHidden,
     advance,
     triggerToolbarAction: (action) => handles.get('triggerAction')(null, action),
     toggle: () => hotkeys.get('Control+H')(),
@@ -335,34 +346,60 @@ test('toolbar changes native opacity only when the main opacity changes', async 
   assert.equal(h.bar.opacityWrites, writes + 1)
 })
 
-test('temporary hide keeps the main window visible and lasts for the configured duration', async () => {
+test('temporary hide hides every window for the configured duration', async () => {
   const h = setup()
   await h.toggle()
-  assert.equal(h.triggerToolbarAction('hideToolbarTemporarily'), true)
-  assert.equal(h.mainWindow.visible, true)
+  assert.equal(h.triggerToolbarAction('hideWindowsTemporarily'), true)
+  assert.equal(h.mainWindow.visible, false)
   assert.equal(h.bar.visible, false)
   assert.equal(h.toolbar.isToolbarAvailable(), false)
+  assert.deepEqual(h.nativeOverlayHidden, [true])
 
   h.advance(2999)
   h.reveal()
+  h.toolbar.setToolbarWanted(true)
+  assert.equal(h.mainWindow.visible, false)
   assert.equal(h.bar.visible, false)
   h.advance(1)
+  assert.equal(h.mainWindow.visible, true)
   assert.equal(h.bar.visible, true)
+  assert.deepEqual(h.nativeOverlayHidden, [true, false])
 })
 
-test('temporary hide expiry respects toolbar settings and a soft-hidden main window', async () => {
-  for (const softHide of [false, true]) {
-    const h = setup()
-    await h.toggle()
-    h.triggerToolbarAction('hideToolbarTemporarily')
-    if (softHide) await h.toggle()
-    else h.toolbar.setToolbarWanted(false)
-    h.advance(3000)
-    assert.equal(h.bar.visible, false)
-    if (softHide) await h.toggle()
-    else h.toolbar.setToolbarWanted(true)
-    assert.equal(h.bar.visible, true)
-  }
+test('temporary hide expiry restores the main window and respects the toolbar setting', async () => {
+  const h = setup()
+  await h.toggle()
+  h.triggerToolbarAction('hideWindowsTemporarily')
+  h.toolbar.setToolbarWanted(false)
+  h.advance(3000)
+  assert.equal(h.mainWindow.visible, true)
+  assert.equal(h.bar.visible, false)
+})
+
+test('manual show restores the hidden windows early and cancels automatic restoration', async () => {
+  const h = setup()
+  await h.toggle()
+  h.triggerToolbarAction('hideWindowsTemporarily')
+  h.advance(1000)
+  await h.toggle()
+  assert.equal(h.mainWindow.visible, true)
+  assert.equal(h.bar.visible, true)
+  assert.deepEqual(h.nativeOverlayHidden, [true, false])
+  await h.toggle()
+  h.advance(3000)
+  assert.equal(h.mainWindow.opacity, 0)
+  assert.equal(h.bar.visible, false)
+})
+
+test('closing the workbench cancels the temporary hide timer', async () => {
+  const h = setup()
+  await h.toggle()
+  h.triggerToolbarAction('hideWindowsTemporarily')
+  h.mainWindow.close()
+  h.advance(3000)
+  assert.equal(h.mainWindow.visible, false)
+  assert.equal(h.bar.visible, false)
+  assert.deepEqual(h.nativeOverlayHidden, [true, false])
 })
 
 test('missing display metrics never collapse the toolbar, and valid metrics recover its placement', async () => {

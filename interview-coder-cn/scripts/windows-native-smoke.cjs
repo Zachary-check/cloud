@@ -73,18 +73,27 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     'answer-overlay.exe',
     ['--hover-ms', '0'],
     async (child, lines) => {
-      for (let i = 0; i < 100 && !lines.some((line) => line.event === 'ready'); i++) await pause(25)
-      assert.ok(lines.some((line) => line.event === 'ready'))
+      const waitForEvent = async (event) => {
+        for (let i = 0; i < 100 && !lines.some((line) => line.event === event); i++) await pause(25)
+        assert.ok(
+          lines.some((line) => line.event === event),
+          `Missing native overlay event ${event}`
+        )
+      }
+      await waitForEvent('ready')
       const send = async (command, value) => {
         if (!child.stdin.write(`${command} ${Buffer.from(value).toString('base64')}\n`))
           await once(child.stdin, 'drain')
       }
+      await send('visibility', 'hidden')
+      await waitForEvent('visibility-hidden')
       await send('appearance', 'text')
       for (let i = 0; i < 1000; i++)
         await send('text', `稳定性检查 ${i}\n` + '测试文字 '.repeat(80))
       await send('appearance', 'panel')
       await send('appearance', 'text')
-      await pause(400)
+      await send('visibility', 'shown')
+      await waitForEvent('visibility-shown')
     }
   )
   assert.ok(overlay.some((line) => line.event === 'exit'))
@@ -95,6 +104,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
       backgroundSample: sampled[0].ok,
       windowOrderProtocol: ordering[0].ok,
       nativeWindow: true,
+      nativeWindowVisibility: true,
       updatesSent: 1000,
       cleanExit: true
     })

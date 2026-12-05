@@ -4,7 +4,7 @@ export const DUAL_TOOLBAR_ACTIONS = [
   'pageUp',
   'pageDown',
   'ignoreOrEnableMouse',
-  'hideToolbarTemporarily'
+  'hideWindowsTemporarily'
 ] as const
 
 // 28px buttons, 2px gaps, and 8px padding on either side.

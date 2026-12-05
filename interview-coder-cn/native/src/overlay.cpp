@@ -17,11 +17,13 @@ std::wstring desktopName;
 HDESK attachedDesktop=nullptr;
 HFONT font=nullptr, smallFont=nullptr;
 bool running=true, rebuilding=false, folded=false, textOnly=true, lightBackground=true;
+bool windowVisible=true;
 constexpr COLORREF TRANSPARENT_COLOR=RGB(1,2,3);
 std::mutex updatesMutex;
 struct PendingUpdates {
   std::wstring text,status,appearance;
   bool hasText=false,hasStatus=false,hasAppearance=false,notified=false;
+  bool hasVisibility=false,visible=true;
 } updates;
 int scrollOffset=0, hoverIndex=-1, hoverMs=1200;
 ULONGLONG hoverSince=0;
@@ -104,6 +106,11 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam) {
   }
   return DefWindowProcW(hwnd,message,wParam,lParam);
 }
+void showWindowInactive() {
+  // A hidden console startup can override the first ShowWindow call.
+  ShowWindow(window,SW_SHOWNOACTIVATE);
+  SetWindowPos(window,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+}
 bool createWindow(HINSTANCE instance,RECT previous={}) {
   WNDCLASSW cls{}; cls.lpfnWndProc=procedure; cls.hInstance=instance; cls.lpszClassName=L"IntegratedNativeAnswer";
   cls.hCursor=LoadCursorW(nullptr,IDC_ARROW); RegisterClassW(&cls);
@@ -114,9 +121,7 @@ bool createWindow(HINSTANCE instance,RECT previous={}) {
   if(!window) return false;
   SetLayeredWindowAttributes(window,TRANSPARENT_COLOR,textOnly?255:235,textOnly?LWA_COLORKEY:LWA_ALPHA);
   SetWindowDisplayAffinity(window,0x11);
-  // A hidden console startup can override the first ShowWindow call. Explicitly
-  // show our GUI window without activating it, independently of console flags.
-  ShowWindow(window,SW_SHOWNOACTIVATE); SetWindowPos(window,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+  if(windowVisible) showWindowInactive();
   return true;
 }
 void followDesktop(HINSTANCE instance) {
@@ -134,8 +139,11 @@ void followDesktop(HINSTANCE instance) {
 }
 }
 int wmain(int argc,wchar_t** argv) {
-  if(argc>2&&std::wstring(argv[1])==L"--hover-ms") {
-    const int requested=_wtoi(argv[2]); hoverMs=requested<=0?0:std::clamp(requested,300,6000);
+  for(int i=1;i<argc;i++) {
+    const std::wstring arg=argv[i];
+    if(arg==L"--hover-ms"&&i+1<argc) {
+      const int requested=_wtoi(argv[++i]); hoverMs=requested<=0?0:std::clamp(requested,300,6000);
+    } else if(arg==L"--hidden") windowVisible=false;
   }
   SetProcessDPIAware(); guiThread=GetCurrentThreadId(); MSG message{}; PeekMessageW(&message,nullptr,WM_USER,WM_USER,PM_NOREMOVE);
   HINSTANCE instance=GetModuleHandleW(nullptr);
@@ -151,12 +159,13 @@ int wmain(int argc,wchar_t** argv) {
       if(line.size()>400000) break;
       const auto separator=line.find(' '); if(separator==std::string::npos) continue;
       const auto kind=line.substr(0,separator);
-      if(kind=="text"||kind=="status"||kind=="appearance") {
+      if(kind=="text"||kind=="status"||kind=="appearance"||kind=="visibility") {
         auto text=decode(line.substr(separator+1));
         std::lock_guard<std::mutex> lock(updatesMutex);
         if(kind=="text") { updates.text=std::move(text); updates.hasText=true; }
         else if(kind=="status") { updates.status=std::move(text); updates.hasStatus=true; }
-        else { updates.appearance=std::move(text); updates.hasAppearance=true; }
+        else if(kind=="appearance") { updates.appearance=std::move(text); updates.hasAppearance=true; }
+        else { updates.visible=text==L"shown"; updates.hasVisibility=true; }
         // Keep only the latest state if painting cannot keep up with streaming.
         if(!updates.notified) updates.notified=PostThreadMessageW(guiThread,UPDATE_STATE,0,0)!=FALSE;
       }
@@ -177,13 +186,23 @@ int wmain(int argc,wchar_t** argv) {
           if(window) SetLayeredWindowAttributes(window,TRANSPARENT_COLOR,textOnly?255:235,textOnly?LWA_COLORKEY:LWA_ALPHA);
           backgroundChecked=0;
         }
+        if(next.hasVisibility&&next.visible!=windowVisible) {
+          windowVisible=next.visible;
+          hoverIndex=-1; hoverSince=0;
+          if(window) {
+            if(windowVisible) showWindowInactive();
+            else ShowWindow(window,SW_HIDE);
+            if((IsWindowVisible(window)!=FALSE)==windowVisible)
+              emit(windowVisible?"visibility-shown":"visibility-hidden");
+          }
+        }
         if(window) InvalidateRect(window,nullptr,FALSE);
       } else if(message.message==EXIT_WINDOW) running=false;
       else { TranslateMessage(&message); DispatchMessageW(&message); }
     }
     const auto now=GetTickCount64();
-    if(now-checked>=500) { checked=now; followDesktop(instance); if(window) SetWindowPos(window,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE); }
-    if(window) {
+    if(now-checked>=500) { checked=now; followDesktop(instance); if(window&&windowVisible) SetWindowPos(window,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE); }
+    if(window&&windowVisible) {
       if(textOnly&&now-backgroundChecked>=1200) {
         backgroundChecked=now; RECT bounds{}; GetWindowRect(window,&bounds); bounds.top+=88;
         const auto sample=sampleBackground(bounds,lightBackground);

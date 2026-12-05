@@ -13,6 +13,7 @@ let ready = false
 let closing = false
 let blocked = false
 let textOnly = true
+let temporarilyHidden = false
 const outbox = new Map<string, string>()
 let trigger: (action: string) => void = () => {}
 let reveal: () => void = () => {}
@@ -52,6 +53,11 @@ export function setNativeOverlayAppearance(enabled: boolean): void {
   textOnly = enabled
   write('appearance', enabled ? 'text' : 'panel')
 }
+export function setNativeOverlayTemporarilyHidden(hidden: boolean): void {
+  if (temporarilyHidden === hidden) return
+  temporarilyHidden = hidden
+  write('visibility', hidden ? 'hidden' : 'shown')
+}
 export function nativeAnswerEvent(kind: 'clear' | 'chunk' | 'status', text = ''): void {
   if (kind === 'status') {
     write('status', text)
@@ -80,7 +86,9 @@ export async function openNativeOverlay(hoverMs: number): Promise<void> {
     blocked = false
     outbox.clear()
     previous?.kill()
-    const process = spawn(executable, ['--hover-ms', String(hoverMs ?? 1200)], {
+    const args = ['--hover-ms', String(hoverMs ?? 1200)]
+    if (temporarilyHidden) args.push('--hidden')
+    const process = spawn(executable, args, {
       windowsHide: true,
       env: nativeEnvironment(),
       stdio: ['pipe', 'pipe', 'pipe']
@@ -134,6 +142,7 @@ export async function openNativeOverlay(hoverMs: number): Promise<void> {
           if (event === 'ready') {
             ready = true
             settle()
+            write('visibility', temporarilyHidden ? 'hidden' : 'shown')
             write('text', answer)
             write('appearance', textOnly ? 'text' : 'panel')
             write('status', '截题、加页与 AI 配置沿用工作台；悬停或点击按钮操作')

@@ -6,7 +6,6 @@ import { applyContentProtection } from './main-window'
 import {
   showToolbar,
   hideToolbar,
-  hideToolbarTemporarily,
   setToolbarWanted,
   reassertToolbarTopMost,
   isToolbarAvailable
@@ -18,7 +17,7 @@ import {
   cancelPendingCapture,
   getCaptureError
 } from './take-screenshot'
-import { nativeAnswerEvent } from './native-overlay'
+import { nativeAnswerEvent, setNativeOverlayTemporarilyHidden } from './native-overlay'
 import { saveScreenshotToDisk } from './save-screenshot'
 import { getSolutionStream, getFollowUpStream, getGeneralStream } from './ai'
 import { formatDualAnswer } from '../shared/dual-answer'
@@ -163,6 +162,7 @@ const FRONT_RELATIVE_LEVEL = 100
 const BACKGROUND_GUARD_INTERVAL = 2000
 let frontReassertTimer: NodeJS.Timeout | null = null
 let backgroundGuardTimer: NodeJS.Timeout | null = null
+let temporaryHideTimer: NodeJS.Timeout | null = null
 let isWindowSoftHidden = false
 /** Position only: restoring through setBounds() would round-trip the window size */
 let softHiddenPosition: { x: number; y: number } | null = null
@@ -282,6 +282,7 @@ function restoreSoftHiddenWindow(window: BrowserWindow) {
  * whether the window is soft-hidden, merely invisible, or stranded.
  */
 export function revealMainWindow(): void {
+  if (temporaryHideTimer !== null) return
   const mainWindow = global.mainWindow
   if (!mainWindow || mainWindow.isDestroyed()) return
 
@@ -311,16 +312,48 @@ export function repairWindowOrder(): void {
   if (window) applyTopMost(window, true)
 }
 
-function showMainWindow(window: BrowserWindow) {
-  if (process.platform === 'darwin' || process.platform === 'win32') {
-    window.showInactive()
-  } else {
+function showMainWindow(
+  window: BrowserWindow,
+  activate = process.platform !== 'darwin' && process.platform !== 'win32'
+) {
+  if (activate) {
     window.show()
+  } else {
+    window.showInactive()
   }
 
   applyContentProtection(window, process.platform === 'win32')
   showToolbar()
   keepWindowInFront(window)
+}
+
+function endTemporaryHide(): void {
+  if (temporaryHideTimer === null) return
+  clearTimeout(temporaryHideTimer)
+  temporaryHideTimer = null
+  setNativeOverlayTemporarilyHidden(false)
+}
+
+function restoreTemporarilyHiddenWindows(window: BrowserWindow): void {
+  window.removeListener('closed', endTemporaryHide)
+  endTemporaryHide()
+  if (window === global.mainWindow && !window.isDestroyed()) showMainWindow(window, false)
+}
+
+function hideWindowsTemporarily(): void {
+  const window = getWindowOrderTarget()
+  if (temporaryHideTimer !== null || !window || !isToolbarAvailable()) return
+
+  temporaryHideTimer = setTimeout(
+    () => restoreTemporarilyHiddenWindows(window),
+    settings.toolbarHideSeconds * 1000
+  )
+  window.once('closed', endTemporaryHide)
+  stopFrontReassert()
+  stopBackgroundGuard()
+  setNativeOverlayTemporarilyHidden(true)
+  // The toolbar follows the owner window's hide/show events.
+  window.hide()
 }
 
 function keepWindowInFront(window: BrowserWindow) {
@@ -660,6 +693,11 @@ const callbacks: Record<string, () => void> = {
   hideOrShowMainWindow: async () => {
     const mainWindow = global.mainWindow
     if (!mainWindow || mainWindow.isDestroyed()) return
+
+    if (temporaryHideTimer !== null) {
+      restoreTemporarilyHiddenWindows(mainWindow)
+      return
+    }
 
     if (process.platform === 'win32') {
       if (isWindowSoftHidden) {
@@ -1061,10 +1099,7 @@ const callbacks: Record<string, () => void> = {
     adjustOpacity(-OPACITY_STEP)
   },
 
-  hideToolbarTemporarily: () => {
-    // A Windows window parked off-screen still reports itself as visible.
-    hideToolbarTemporarily(settings.toolbarHideSeconds, () => !isWindowSoftHidden)
-  },
+  hideWindowsTemporarily,
 
   pageUp: () => {
     const mainWindow = global.mainWindow
@@ -1143,7 +1178,7 @@ const clickableActions = new Set([
   'ignoreOrEnableMouse',
   'increaseOpacity',
   'decreaseOpacity',
-  'hideToolbarTemporarily',
+  'hideWindowsTemporarily',
   'pageUp',
   'pageDown',
   'moveMainWindowUp',

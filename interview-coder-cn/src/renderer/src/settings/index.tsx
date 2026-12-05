@@ -1275,7 +1275,7 @@ export default function SettingsPage() {
             {showOverlayToolbar && (
               <div className="flex items-center justify-between pl-4 border-l-2 border-gray-400/70">
                 <label htmlFor="toolbar-hide-seconds" className="text-sm font-medium">
-                  工具栏临时隐藏时长
+                  暂时隐藏时长
                 </label>
                 <div className="w-60 flex items-center gap-2">
                   <Input

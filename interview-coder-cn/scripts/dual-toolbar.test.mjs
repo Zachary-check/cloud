@@ -41,7 +41,7 @@ test('dual toolbar exposes screenshot, scrolling, and a way to restore mouse con
   const selected = actions.getToolbarActions('dual')
   assert.deepEqual(
     Array.from(selected, (entry) => entry.action),
-    ['takeScreenshot', 'pageUp', 'pageDown', 'ignoreOrEnableMouse', 'hideToolbarTemporarily']
+    ['takeScreenshot', 'pageUp', 'pageDown', 'ignoreOrEnableMouse', 'hideWindowsTemporarily']
   )
   assert.equal(layout.DUAL_TOOLBAR_WIDTH, selected.length * 28 + (selected.length - 1) * 2 + 16)
 })

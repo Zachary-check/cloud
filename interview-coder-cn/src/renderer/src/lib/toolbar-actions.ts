@@ -49,7 +49,7 @@ export const TOOLBAR_ACTIONS: ToolbarAction[] = [
   { action: 'increaseOpacity', Icon: Sun, label: '提高不透明度（更清晰）' },
   { action: 'decreaseOpacity', Icon: SunDim, label: '提高透明度（更透明）' },
   { action: 'toggleWorkMode', Icon: Mic, label: '笔试转面试' },
-  { action: 'hideToolbarTemporarily', Icon: EyeOff, label: '暂时隐藏工具栏' }
+  { action: 'hideWindowsTemporarily', Icon: EyeOff, label: '暂时隐藏全部窗口' }
 ]
 
 /** Keep the compact toolbar in the same order as its shared window layout. */

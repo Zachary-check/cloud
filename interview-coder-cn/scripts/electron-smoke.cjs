@@ -284,6 +284,21 @@ app.whenReady().then(async () => {
     await pause(200)
     assert.notEqual((await toolbarStyle()).background, 'rgba(0, 0, 0, 0)')
     await assertToolbarOpacity(0.8)
+    await main.webContents.executeJavaScript(
+      'window.api.updateAppSettings({toolbarHideSeconds: 1})'
+    )
+    assert.equal(
+      await toolbar.webContents.executeJavaScript(
+        "window.api.triggerAction('hideWindowsTemporarily')"
+      ),
+      true
+    )
+    app.emit('second-instance')
+    assert.equal(main.isVisible(), false)
+    assert.equal(toolbar.isVisible(), false)
+    for (let i = 0; i < 80 && !(main.isVisible() && toolbar.isVisible()); i++) await pause(50)
+    assert.ok(main.isVisible() && toolbar.isVisible(), 'Both windows must recover after the timer')
+
     if (process.platform === 'win32') {
       const inspect = require('./windows-window-state.cjs')
       const legacy = new BrowserWindow({
@@ -443,6 +458,7 @@ app.whenReady().then(async () => {
         transparentToolbar: true,
         toolbarReadOnly: true,
         toolbarIconsAfterIdle: true,
+        temporaryWindowHide: true,
         windowsDisplayCompatibility: process.platform === 'win32',
         movedWindowRecovery: process.platform === 'win32',
         rendererCrashes: errors.length

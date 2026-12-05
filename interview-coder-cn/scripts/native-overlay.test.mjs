@@ -8,6 +8,7 @@ import ts from 'typescript'
 
 function setup() {
   const children = [],
+    spawnArgs = [],
     writes = [],
     actions = [],
     copied = []
@@ -35,11 +36,12 @@ function setup() {
   }
   const dependencies = {
     'node:child_process': {
-      spawn: (_exe, _args, options) => {
+      spawn: (_exe, args, options) => {
         assert.equal(options.windowsHide, true)
         assert.deepEqual(options.env, { SystemRoot: 'C:/Windows' })
         const child = new Child()
         children.push(child)
+        spawnArgs.push(Array.from(args))
         return child
       }
     },
@@ -72,7 +74,7 @@ function setup() {
     (action) => actions.push(action),
     () => reveals++
   )
-  return { api: exports, children, writes, actions, copied, reveals: () => reveals }
+  return { api: exports, children, spawnArgs, writes, actions, copied, reveals: () => reveals }
 }
 test('native actions share the host workflow and copies use the current answer, without credentials', async () => {
   const h = setup()
@@ -99,6 +101,27 @@ test('an early child-process exit rejects startup promptly instead of leaving it
   await assert.rejects(pending, /退出/)
   assert.equal(h.api.nativeOverlayActive(), false)
   assert.equal(h.reveals(), 0)
+})
+
+test('a native window opened during temporary hide stays hidden and resumes in the same process', async () => {
+  const h = setup()
+  h.api.setNativeOverlayTemporarilyHidden(true)
+  const pending = h.api.openNativeOverlay(1000)
+  assert.ok(h.spawnArgs[0].includes('--hidden'))
+  h.children[0].event('ready')
+  await pending
+  h.api.nativeAnswerEvent('chunk', '保留答案')
+  h.api.setNativeOverlayTemporarilyHidden(false)
+
+  const visibility = h.writes
+    .filter((line) => line.startsWith('visibility '))
+    .map((line) => Buffer.from(line.split(' ')[1].trim(), 'base64').toString())
+  assert.deepEqual(visibility, ['hidden', 'shown'])
+  assert.equal(h.children.length, 1)
+  assert.equal(h.api.nativeOverlayActive(), true)
+  h.children[0].event('copy')
+  assert.deepEqual(h.copied, ['保留答案'])
+  h.api.closeNativeOverlay()
 })
 test('concurrent open calls create one native window and app shutdown does not restore the workbench', async () => {
   const h = setup()

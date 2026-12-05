@@ -65,7 +65,7 @@ const api = {
       | 'ignoreOrEnableMouse'
       | 'increaseOpacity'
       | 'decreaseOpacity'
-      | 'hideToolbarTemporarily'
+      | 'hideWindowsTemporarily'
       | 'pageUp'
       | 'pageDown'
       | 'moveMainWindowUp'

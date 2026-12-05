@@ -14,7 +14,6 @@ let toolbarWorkMode: 'written' | 'interview' | 'dual' = 'written'
 let toolbarHoverDelay = 0
 let toolbarTextOnly = false
 let toolbarOpacity = 0.8
-let temporaryHideTimer: NodeJS.Timeout | null = null
 let toolbarTheme: 'light' | 'dark' = 'light'
 let lastRepaintAt = 0
 let lastWorkArea: Electron.Rectangle | null = null
@@ -91,8 +90,6 @@ export function createToolbarWindow(parent: BrowserWindow): void {
   parent.on('focus', refreshToolbar)
   parent.on('closed', () => {
     stopCursorTracking()
-    if (temporaryHideTimer) clearTimeout(temporaryHideTimer)
-    temporaryHideTimer = null
     if (toolbarWindow && !toolbarWindow.isDestroyed()) toolbarWindow.close()
     toolbarWindow = null
     ownerWindow = null
@@ -214,7 +211,7 @@ export function resumeCursorTracking(): void {
 
 /** Show the toolbar only if the renderer asked for it and the main window is on screen */
 export function showToolbar(): void {
-  if (!isToolbarWanted || temporaryHideTimer !== null) return
+  if (!isToolbarWanted) return
   if (!toolbarWindow || toolbarWindow.isDestroyed()) return
   if (!ownerWindow || ownerWindow.isDestroyed() || !ownerWindow.isVisible()) return
 
@@ -232,7 +229,6 @@ export function showToolbar(): void {
 export function isToolbarAvailable(): boolean {
   return (
     isToolbarWanted &&
-    temporaryHideTimer === null &&
     !!toolbarWindow &&
     !toolbarWindow.isDestroyed() &&
     !!ownerWindow &&
@@ -247,21 +243,6 @@ export function hideToolbar(): void {
   stopCursorTracking()
   if (!toolbarWindow || toolbarWindow.isDestroyed()) return
   toolbarWindow.hide()
-}
-
-export function hideToolbarTemporarily(seconds: number, canRestore: () => boolean): void {
-  if (
-    temporaryHideTimer ||
-    !toolbarWindow ||
-    toolbarWindow.isDestroyed() ||
-    !toolbarWindow.isVisible()
-  )
-    return
-  temporaryHideTimer = setTimeout(() => {
-    temporaryHideTimer = null
-    if (canRestore()) showToolbar()
-  }, seconds * 1000)
-  hideToolbar()
 }
 
 /**
