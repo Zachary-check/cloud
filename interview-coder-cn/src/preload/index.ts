@@ -65,6 +65,7 @@ const api = {
       | 'ignoreOrEnableMouse'
       | 'increaseOpacity'
       | 'decreaseOpacity'
+      | 'hideToolbarTemporarily'
       | 'pageUp'
       | 'pageDown'
       | 'moveMainWindowUp'
@@ -83,6 +84,7 @@ const api = {
       hoverDelay: number
       workMode: 'written' | 'interview' | 'dual'
       textOnlyAnswers: boolean
+      opacity: number
     }) => void
   ) => {
     ipcRenderer.on('sync-toolbar-settings', (_event, settings) => {

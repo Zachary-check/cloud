@@ -3,12 +3,9 @@ import { BrowserWindow, screen } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { DUAL_TOOLBAR_WIDTH } from '../shared/toolbar-layout'
 
-const TOOLBAR_WIDTH = 404
+const TOOLBAR_WIDTH = 434
 const TOOLBAR_HEIGHT = 44
 const TOOLBAR_INSET = 4
-// Preserve the default native alpha used in 2.2.0.
-// Apply it once, never multiply it by answer opacity or settings sync.
-export const WINDOWS_TOOLBAR_OPACITY = 0.8
 let toolbarWindow: BrowserWindow | null = null
 let ownerWindow: BrowserWindow | null = null
 /** Whether the renderer wants the toolbar on screen (main page + enabled in settings) */
@@ -16,6 +13,8 @@ let isToolbarWanted = false
 let toolbarWorkMode: 'written' | 'interview' | 'dual' = 'written'
 let toolbarHoverDelay = 0
 let toolbarTextOnly = false
+let toolbarOpacity = 0.8
+let temporaryHideTimer: NodeJS.Timeout | null = null
 let toolbarTheme: 'light' | 'dark' = 'light'
 let lastRepaintAt = 0
 let lastWorkArea: Electron.Rectangle | null = null
@@ -72,7 +71,7 @@ export function createToolbarWindow(parent: BrowserWindow): void {
   ownerWindow = parent
 
   toolbarWindow.setMenuBarVisibility(false)
-  if (process.platform === 'win32') toolbarWindow.setOpacity(WINDOWS_TOOLBAR_OPACITY)
+  if (process.platform === 'win32') toolbarWindow.setOpacity(toolbarOpacity)
   toolbarWindow.setAlwaysOnTop(true, 'screen-saver', 2)
   toolbarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   toolbarWindow.setContentProtection(true)
@@ -92,6 +91,8 @@ export function createToolbarWindow(parent: BrowserWindow): void {
   parent.on('focus', refreshToolbar)
   parent.on('closed', () => {
     stopCursorTracking()
+    if (temporaryHideTimer) clearTimeout(temporaryHideTimer)
+    temporaryHideTimer = null
     if (toolbarWindow && !toolbarWindow.isDestroyed()) toolbarWindow.close()
     toolbarWindow = null
     ownerWindow = null
@@ -213,7 +214,7 @@ export function resumeCursorTracking(): void {
 
 /** Show the toolbar only if the renderer asked for it and the main window is on screen */
 export function showToolbar(): void {
-  if (!isToolbarWanted) return
+  if (!isToolbarWanted || temporaryHideTimer !== null) return
   if (!toolbarWindow || toolbarWindow.isDestroyed()) return
   if (!ownerWindow || ownerWindow.isDestroyed() || !ownerWindow.isVisible()) return
 
@@ -231,6 +232,7 @@ export function showToolbar(): void {
 export function isToolbarAvailable(): boolean {
   return (
     isToolbarWanted &&
+    temporaryHideTimer === null &&
     !!toolbarWindow &&
     !toolbarWindow.isDestroyed() &&
     !!ownerWindow &&
@@ -245,6 +247,21 @@ export function hideToolbar(): void {
   stopCursorTracking()
   if (!toolbarWindow || toolbarWindow.isDestroyed()) return
   toolbarWindow.hide()
+}
+
+export function hideToolbarTemporarily(seconds: number, canRestore: () => boolean): void {
+  if (
+    temporaryHideTimer ||
+    !toolbarWindow ||
+    toolbarWindow.isDestroyed() ||
+    !toolbarWindow.isVisible()
+  )
+    return
+  temporaryHideTimer = setTimeout(() => {
+    temporaryHideTimer = null
+    if (canRestore()) showToolbar()
+  }, seconds * 1000)
+  hideToolbar()
 }
 
 /**
@@ -272,7 +289,8 @@ function publishToolbarSettings(): void {
   toolbarWindow.webContents.send('sync-toolbar-settings', {
     hoverDelay: toolbarHoverDelay,
     workMode: toolbarWorkMode,
-    textOnlyAnswers: toolbarTextOnly
+    textOnlyAnswers: toolbarTextOnly,
+    opacity: toolbarOpacity
   })
   toolbarWindow.webContents.send('background-theme', toolbarTheme)
   refreshToolbar()
@@ -301,15 +319,23 @@ export function getToolbarSampleRegion(): Electron.Rectangle | null {
 export function syncToolbarSettings(
   hoverDelay: number,
   workMode: 'written' | 'interview' | 'dual',
-  textOnlyAnswers = toolbarTextOnly
+  textOnlyAnswers = toolbarTextOnly,
+  opacity = toolbarOpacity
 ): void {
   const modeChanged = toolbarWorkMode !== workMode
+  const nextOpacity = Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : toolbarOpacity
+  const opacityChanged = toolbarOpacity !== nextOpacity
   const changed =
-    modeChanged || toolbarHoverDelay !== hoverDelay || toolbarTextOnly !== textOnlyAnswers
+    modeChanged ||
+    opacityChanged ||
+    toolbarHoverDelay !== hoverDelay ||
+    toolbarTextOnly !== textOnlyAnswers
   toolbarWorkMode = workMode
   toolbarHoverDelay = hoverDelay
   toolbarTextOnly = textOnlyAnswers
+  toolbarOpacity = nextOpacity
   if (!toolbarWindow || toolbarWindow.isDestroyed()) return
+  if (opacityChanged && process.platform === 'win32') toolbarWindow.setOpacity(toolbarOpacity)
   if (modeChanged && toolbarWindow.isVisible()) syncToolbarBounds()
   if (changed) publishToolbarSettings()
 }

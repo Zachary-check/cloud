@@ -20,6 +20,10 @@ import {
   DEFAULT_INTERVIEW_TRIGGER_DELAY_MS,
   DEFAULT_INTERVIEW_TRIGGER_MUTE_MS
 } from '../../../../shared/interview-trigger'
+import {
+  DEFAULT_TOOLBAR_HIDE_SECONDS,
+  normalizeToolbarHideSeconds
+} from '../../../../shared/toolbar-settings'
 
 export interface PromptScene {
   id: string
@@ -137,6 +141,7 @@ interface Settings extends CaptureSettings {
   showOverlayToolbar: boolean
   /** Dwell time in ms before hovering a toolbar button fires it; 0 disables hover triggering */
   toolbarHoverDelay: number
+  toolbarHideSeconds: number
 
   screenshotAutoSave: boolean
   screenshotDir: string
@@ -195,6 +200,7 @@ const defaultSettings: Settings = {
   resizable: true,
   showOverlayToolbar: true,
   toolbarHoverDelay: 1000,
+  toolbarHideSeconds: DEFAULT_TOOLBAR_HIDE_SECONDS,
 
   screenshotAutoSave: false,
   screenshotDir: '',
@@ -313,6 +319,7 @@ export const useSettingsStore = create<SettingsStore>()(
         // The toolbar window is mouse-transparent, so hovering is its only
         // trigger: a stored "0 = clicks only" would leave it completely inert
         if (!(state.toolbarHoverDelay > 0)) state.toolbarHoverDelay = 1000
+        state.toolbarHideSeconds = normalizeToolbarHideSeconds(state.toolbarHideSeconds)
         state.interviewKnowledgeBase = normalizeInterviewKnowledgeDocuments(
           state.interviewKnowledgeBase
         )

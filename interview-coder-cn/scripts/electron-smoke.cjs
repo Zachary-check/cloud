@@ -13,8 +13,6 @@ const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const assert = require('node:assert/strict')
 const { Worker } = require('node:worker_threads')
-const expectedToolbarOpacity = process.platform === 'win32' ? 0.8 : 1
-
 const toolbarWrites = []
 const toolbarVisibility = []
 const registerHandler = ipcMain.handle.bind(ipcMain)
@@ -213,9 +211,17 @@ app.whenReady().then(async () => {
       background:getComputedStyle(document.querySelector('.overlay-toolbar')).backgroundColor,
       color:getComputedStyle(document.querySelector('.overlay-toolbar button')).color,
       bodyOpacity:getComputedStyle(document.body).opacity,
+      rootOpacity:Number(getComputedStyle(document.querySelector('.overlay-toolbar')).opacity),
       icons:[...document.querySelectorAll('.overlay-toolbar svg')].length,
       iconOpacity:getComputedStyle(document.querySelector('.overlay-toolbar svg')).opacity
     })`)
+    const assertToolbarOpacity = async (expected) => {
+      const actual = toolbar.getOpacity() * (await toolbarStyle()).rootOpacity
+      assert.ok(
+        Math.abs(actual - expected) <= 1 / 255,
+        `toolbar opacity ${actual}, expected ${expected}`
+      )
+    }
     assert.notEqual((await toolbarStyle()).background, 'rgba(0, 0, 0, 0)')
     await main.webContents.executeJavaScript(`window.api.updateAppSettings({textOnlyAnswers:true})`)
     await pause(150)
@@ -239,7 +245,7 @@ app.whenReady().then(async () => {
     main.showInactive()
     main.blur()
     await pause(6500)
-    assert.ok(Math.abs(toolbar.getOpacity() - expectedToolbarOpacity) < 0.0001)
+    await assertToolbarOpacity(0.1)
     const idleStyle = await toolbarStyle()
     assert.equal(idleStyle.bodyOpacity, '1')
     assert.equal(idleStyle.iconOpacity, '1')
@@ -265,7 +271,7 @@ app.whenReady().then(async () => {
     await pause(150)
     main.blur()
     await pause(2200)
-    assert.ok(Math.abs(toolbar.getOpacity() - expectedToolbarOpacity) < 0.0001)
+    await assertToolbarOpacity(0.1)
     assert.equal((await toolbarStyle()).iconOpacity, '1')
     // Restore the compatibility default for the native Windows observations.
     await main.webContents.executeJavaScript("window.location.hash='/settings'")
@@ -277,6 +283,7 @@ app.whenReady().then(async () => {
     await main.webContents.executeJavaScript("window.location.hash='/'")
     await pause(200)
     assert.notEqual((await toolbarStyle()).background, 'rgba(0, 0, 0, 0)')
+    await assertToolbarOpacity(0.8)
     if (process.platform === 'win32') {
       const inspect = require('./windows-window-state.cjs')
       const legacy = new BrowserWindow({

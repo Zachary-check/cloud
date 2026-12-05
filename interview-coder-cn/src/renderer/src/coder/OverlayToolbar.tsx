@@ -36,6 +36,7 @@ export function OverlayToolbar() {
   // the settings store updates made in the main window
   const [workMode, setWorkMode] = useState<WorkMode>('written')
   const [textOnly, setTextOnly] = useState(false)
+  const [opacity, setOpacity] = useState(0.8)
   const [backgroundTheme, setBackgroundTheme] = useState<'light' | 'dark'>('light')
   const [dwelling, setDwelling] = useState<ToolbarActionName | null>(null)
   /** Bumped on every arm so the progress bar restarts, even on the same button */
@@ -46,11 +47,12 @@ export function OverlayToolbar() {
     let disposed = false
     let receivedSettings = false
     let receivedTheme = false
-    window.api.onSyncToolbarSettings(({ hoverDelay, workMode, textOnlyAnswers }) => {
+    window.api.onSyncToolbarSettings(({ hoverDelay, workMode, textOnlyAnswers, opacity }) => {
       receivedSettings = true
       setHoverDelay(hoverDelay || 0)
       setWorkMode(workMode)
       setTextOnly(textOnlyAnswers)
+      setOpacity(opacity)
     })
     window.api.onBackgroundTheme((theme) => {
       receivedTheme = true
@@ -62,6 +64,7 @@ export function OverlayToolbar() {
         if (disposed || receivedSettings) return
         setHoverDelay(settings.toolbarHoverDelay || 0)
         setWorkMode(settings.workMode)
+        setOpacity(settings.opacity)
         setTextOnly(
           settings.textOnlyAnswers !== false && settings.windowCompatibilityMode === false
         )
@@ -148,6 +151,7 @@ export function OverlayToolbar() {
     <div
       className={`overlay-toolbar overlay-toolbar-root ${textOnly ? 'text-only-mode' : ''}`}
       data-background-theme={backgroundTheme}
+      style={window.electron.process.platform === 'win32' ? undefined : { opacity }}
     >
       {getToolbarActions(workMode).map((entry) => {
         const { action, Icon, label } = resolveToolbarAction(entry, workMode)

@@ -45,7 +45,7 @@ function setup(action = 'decreaseOpacity', workMode = 'written') {
     removeEventListener: (event) => listeners.delete(event)
   }
   const api = {
-    getAppSettings: async () => ({ toolbarHoverDelay: 1000, workMode: 'written' }),
+    getAppSettings: async () => ({ toolbarHoverDelay: 1000, workMode: 'written', opacity: 0.8 }),
     onSyncToolbarSettings: noop,
     removeSyncToolbarSettingsListener: noop,
     getBackgroundTheme: async () => 'light',
@@ -85,7 +85,7 @@ function setup(action = 'decreaseOpacity', workMode = 'written') {
       return dependencies[name]
     },
     document,
-    window: { api },
+    window: { api, electron: { process: { platform: 'win32' } } },
     HTMLElement: ButtonElement,
     setTimeout: (callback, delay) => {
       const timer = { callback, at: now + delay }

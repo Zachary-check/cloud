@@ -18,6 +18,10 @@ import {
 import type { PinnedProjectRule } from '../shared/pinned-project'
 import { DEFAULT_INTERVIEW_TRIGGER_MUTE_MS } from '../shared/interview-trigger'
 import { normalizeCaptureSettings } from '../shared/capture'
+import {
+  DEFAULT_TOOLBAR_HIDE_SECONDS,
+  normalizeToolbarHideSeconds
+} from '../shared/toolbar-settings'
 import { setNativeOverlayAppearance } from './native-overlay'
 
 ipcMain.handle('getAppSettings', () => {
@@ -29,6 +33,7 @@ ipcMain.handle('updateAppSettings', (_event, _settings) => {
   const previousDashscopeApiKey = settings.dashscopeApiKey
   Object.assign(settings, _settings)
   Object.assign(settings, normalizeCaptureSettings(settings))
+  settings.toolbarHideSeconds = normalizeToolbarHideSeconds(settings.toolbarHideSeconds)
   settings.windowCompatibilityMode = settings.windowCompatibilityMode !== false
   settings.textOnlyAnswers = settings.textOnlyAnswers !== false
   settings.showScreenshotPreview = settings.showScreenshotPreview === true
@@ -40,11 +45,12 @@ ipcMain.handle('updateAppSettings', (_event, _settings) => {
   }
   if (
     'toolbarHoverDelay' in _settings ||
+    'opacity' in _settings ||
     'textOnlyAnswers' in _settings ||
     'windowCompatibilityMode' in _settings ||
     settings.workMode !== previousWorkMode
   ) {
-    syncToolbarSettings(settings.toolbarHoverDelay, settings.workMode, textOnly)
+    syncToolbarSettings(settings.toolbarHoverDelay, settings.workMode, textOnly, settings.opacity)
   }
   if ('interviewTriggerDelayMs' in _settings) {
     setInterviewTriggerDelayMs(settings.interviewTriggerDelayMs)
@@ -173,6 +179,7 @@ export const settings = {
    * renderer fields from here, so a truthy default would overwrite a user's "off".
    */
   toolbarHoverDelay: 0,
+  toolbarHideSeconds: DEFAULT_TOOLBAR_HIDE_SECONDS,
   screenshotAutoSave: false,
   screenshotDir: '',
   /**

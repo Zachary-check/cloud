@@ -61,6 +61,10 @@ import {
   type PinnedProjectRule
 } from '../../../shared/pinned-project'
 import {
+  MAX_TOOLBAR_HIDE_SECONDS,
+  normalizeToolbarHideSeconds
+} from '../../../shared/toolbar-settings'
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -87,6 +91,7 @@ export default function SettingsPage() {
     resizable,
     showOverlayToolbar,
     toolbarHoverDelay,
+    toolbarHideSeconds,
     apiBaseURL,
     apiKey,
     model,
@@ -121,6 +126,7 @@ export default function SettingsPage() {
   const [manualProjectRuleIds, setManualProjectRuleIds] = useState<string[]>([])
   const [knowledgePreviewId, setKnowledgePreviewId] = useState<string | null>(null)
   const [knowledgePreviewQuery, setKnowledgePreviewQuery] = useState('')
+  const [toolbarHideDraft, setToolbarHideDraft] = useState<string | null>(null)
 
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([])
 
@@ -1196,9 +1202,7 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between">
               <label className="text-sm font-medium">
                 窗口透明度
-                <span className="ml-2 text-xs font-light">
-                  调整答案窗口，可用快捷键调节；工具栏图标保持清晰
-                </span>
+                <span className="ml-2 text-xs font-light">调整主窗口和工具栏，可用快捷键调节</span>
               </label>
               <div className="w-60 flex items-center gap-2">
                 <span className="text-xs whitespace-nowrap">透明</span>
@@ -1265,6 +1269,39 @@ export default function SettingsPage() {
                     <SelectItem value="2000">停留 2 秒</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+            )}
+
+            {showOverlayToolbar && (
+              <div className="flex items-center justify-between pl-4 border-l-2 border-gray-400/70">
+                <label htmlFor="toolbar-hide-seconds" className="text-sm font-medium">
+                  工具栏临时隐藏时长
+                </label>
+                <div className="w-60 flex items-center gap-2">
+                  <Input
+                    id="toolbar-hide-seconds"
+                    type="number"
+                    min={1}
+                    max={MAX_TOOLBAR_HIDE_SECONDS}
+                    step={1}
+                    value={toolbarHideDraft ?? toolbarHideSeconds}
+                    onChange={(event) => setToolbarHideDraft(event.target.value)}
+                    onBlur={() => {
+                      if (toolbarHideDraft?.trim()) {
+                        updateSetting(
+                          'toolbarHideSeconds',
+                          normalizeToolbarHideSeconds(Number(toolbarHideDraft))
+                        )
+                      }
+                      setToolbarHideDraft(null)
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.currentTarget.blur()
+                    }}
+                    className="flex-1 bg-white text-sm"
+                  />
+                  <span className="text-xs whitespace-nowrap">秒</span>
+                </div>
               </div>
             )}
           </div>

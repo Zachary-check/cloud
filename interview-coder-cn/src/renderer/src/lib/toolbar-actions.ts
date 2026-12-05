@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleStop,
+  EyeOff,
   ImagePlus,
   Mic,
   MousePointer2,
@@ -47,7 +48,8 @@ export const TOOLBAR_ACTIONS: ToolbarAction[] = [
   { action: 'moveMainWindowRight', Icon: ArrowRight, label: '向右移动窗口' },
   { action: 'increaseOpacity', Icon: Sun, label: '提高不透明度（更清晰）' },
   { action: 'decreaseOpacity', Icon: SunDim, label: '提高透明度（更透明）' },
-  { action: 'toggleWorkMode', Icon: Mic, label: '笔试转面试' }
+  { action: 'toggleWorkMode', Icon: Mic, label: '笔试转面试' },
+  { action: 'hideToolbarTemporarily', Icon: EyeOff, label: '暂时隐藏工具栏' }
 ]
 
 /** Keep the compact toolbar in the same order as its shared window layout. */

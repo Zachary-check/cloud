@@ -32,6 +32,7 @@ function setup() {
     moveTopCalls = 0
     repaintCalls = 0
     opacity = 1
+    opacityWrites = 0
     sent = []
     webContents = Object.assign(new EventEmitter(), {
       send: (...args) => this.sent.push(args),
@@ -71,6 +72,7 @@ function setup() {
       this.bounds.y = y
     }
     setOpacity(value) {
+      this.opacityWrites++
       this.opacity = value
     }
     setIgnoreMouseEvents(value) {
@@ -169,7 +171,7 @@ function setup() {
     './interview-record': {},
     './state': { state: appState },
     './native-overlay': { nativeAnswerEvent: () => {} },
-    './settings': { settings: {} },
+    './settings': { settings: { toolbarHideSeconds: 3 } },
     './transcription': { setInterviewTriggerHandler: noop }
   })
   handles.get('initShortcuts')(null, { hideOrShowMainWindow: { key: 'Control+H' } })
@@ -193,6 +195,7 @@ function setup() {
     repairOrder: () => requests.repairWindowOrder(),
     appState,
     advance,
+    triggerToolbarAction: (action) => handles.get('triggerAction')(null, action),
     toggle: () => hotkeys.get('Control+H')(),
     moveCursor: (point) => {
       cursor = point
@@ -266,10 +269,10 @@ test('dual toolbar becomes compact and returns to full width on mode changes wit
   await h.toggle()
   for (let round = 0; round < 20; round++) {
     h.toolbar.syncToolbarSettings(500, 'dual')
-    assert.equal(h.bar.bounds.width, 134)
+    assert.equal(h.bar.bounds.width, 164)
     assert.equal(h.bar.visible, true)
     h.toolbar.syncToolbarSettings(500, 'written')
-    assert.equal(h.bar.bounds.width, 404)
+    assert.equal(h.bar.bounds.width, 434)
   }
 })
 
@@ -283,7 +286,7 @@ test('compact toolbar still publishes OS hover samples while native mouse input 
   const sample = h.bar.sent.filter(([name]) => name === 'toolbar-cursor').at(-1)[1]
   assert.equal(sample.x, 20)
   assert.equal(sample.y, 20)
-  h.moveCursor({ x: h.bar.bounds.x + 140, y: h.bar.bounds.y + 20 })
+  h.moveCursor({ x: h.bar.bounds.x + h.bar.bounds.width + 6, y: h.bar.bounds.y + 20 })
   h.advance(100)
   assert.equal(h.bar.sent.filter(([name]) => name === 'toolbar-cursor').at(-1)[1], null)
 })
@@ -319,14 +322,54 @@ test('toolbar reload gets current transparency settings and its independently sa
   assert.equal(settings.hoverDelay, 900)
   assert.equal(h.bar.sent.find(([name]) => name === 'background-theme')[1], 'dark')
   assert.equal(h.toolbar.getToolbarBackgroundTheme(), 'dark')
-  assert.equal(h.toolbar.getToolbarSampleRegion().width, 404)
+  assert.equal(h.toolbar.getToolbarSampleRegion().width, 434)
+})
+
+test('toolbar changes native opacity only when the main opacity changes', async () => {
+  const h = setup()
+  await h.toggle()
+  const writes = h.bar.opacityWrites
+  h.toolbar.syncToolbarSettings(1000, 'written', true, 0.55)
+  h.toolbar.syncToolbarSettings(500, 'dual', false, 0.55)
+  assert.equal(h.bar.opacity, 0.55)
+  assert.equal(h.bar.opacityWrites, writes + 1)
+})
+
+test('temporary hide keeps the main window visible and lasts for the configured duration', async () => {
+  const h = setup()
+  await h.toggle()
+  assert.equal(h.triggerToolbarAction('hideToolbarTemporarily'), true)
+  assert.equal(h.mainWindow.visible, true)
+  assert.equal(h.bar.visible, false)
+  assert.equal(h.toolbar.isToolbarAvailable(), false)
+
+  h.advance(2999)
+  h.reveal()
+  assert.equal(h.bar.visible, false)
+  h.advance(1)
+  assert.equal(h.bar.visible, true)
+})
+
+test('temporary hide expiry respects toolbar settings and a soft-hidden main window', async () => {
+  for (const softHide of [false, true]) {
+    const h = setup()
+    await h.toggle()
+    h.triggerToolbarAction('hideToolbarTemporarily')
+    if (softHide) await h.toggle()
+    else h.toolbar.setToolbarWanted(false)
+    h.advance(3000)
+    assert.equal(h.bar.visible, false)
+    if (softHide) await h.toggle()
+    else h.toolbar.setToolbarWanted(true)
+    assert.equal(h.bar.visible, true)
+  }
 })
 
 test('missing display metrics never collapse the toolbar, and valid metrics recover its placement', async () => {
   const h = setup()
   h.setWorkArea({ x: 0, y: 0, width: 0, height: 0 })
   await h.toggle()
-  assert.equal(h.bar.bounds.width, 404)
+  assert.equal(h.bar.bounds.width, 434)
   assert.equal(h.bar.bounds.height, 44)
   h.setWorkArea({ x: 0, y: 0, width: 2000, height: 1200 })
   h.advance(2100)
@@ -334,7 +377,7 @@ test('missing display metrics never collapse the toolbar, and valid metrics reco
   h.setWorkArea({ x: 0, y: 0, width: 0, height: 0 })
   h.mainWindow.emit('resize')
   h.advance(2100)
-  assert.equal(h.bar.bounds.width, 404)
+  assert.equal(h.bar.bounds.width, 434)
   assert.equal(h.bar.bounds.height, 44)
 })
 

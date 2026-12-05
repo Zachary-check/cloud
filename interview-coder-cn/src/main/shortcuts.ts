@@ -6,6 +6,7 @@ import { applyContentProtection } from './main-window'
 import {
   showToolbar,
   hideToolbar,
+  hideToolbarTemporarily,
   setToolbarWanted,
   reassertToolbarTopMost,
   isToolbarAvailable
@@ -1060,6 +1061,11 @@ const callbacks: Record<string, () => void> = {
     adjustOpacity(-OPACITY_STEP)
   },
 
+  hideToolbarTemporarily: () => {
+    // A Windows window parked off-screen still reports itself as visible.
+    hideToolbarTemporarily(settings.toolbarHideSeconds, () => !isWindowSoftHidden)
+  },
+
   pageUp: () => {
     const mainWindow = global.mainWindow
     if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage) return
@@ -1137,6 +1143,7 @@ const clickableActions = new Set([
   'ignoreOrEnableMouse',
   'increaseOpacity',
   'decreaseOpacity',
+  'hideToolbarTemporarily',
   'pageUp',
   'pageDown',
   'moveMainWindowUp',
